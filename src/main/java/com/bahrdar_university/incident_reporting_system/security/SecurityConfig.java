@@ -165,6 +165,7 @@ public class SecurityConfig {
                                 JsonResponses.error(response, mapper, HttpStatus.UNAUTHORIZED.value(),
                                         "Authentication required.")))
                 .formLogin(form -> form
+                        .loginPage("/login.html")
                         .loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
                         .successHandler((request, response, authentication) -> {

@@ -13,7 +13,7 @@
 - **Swagger UI:** `http://localhost:8081/swagger-ui.html`
 - **OpenAPI JSON:** `http://localhost:8081/v3/api-docs`
 - **Database:** PostgreSQL (`jdbc:postgresql://localhost:5432/incident_reporting_db`)
-- **Schema Validation:** `spring.jpa.hibernate.ddl-auto=validate` (ሁሉም ሰንጠረዦች በ Flyway migrations `V1`–`V6` ይፈጠራሉ)
+- **Schema Validation:** `spring.jpa.hibernate.ddl-auto=validate` (ሁሉም ሰንጠረዦች በ Flyway migrations `V1` ይፈጠራሉ)
 
 ---
 
