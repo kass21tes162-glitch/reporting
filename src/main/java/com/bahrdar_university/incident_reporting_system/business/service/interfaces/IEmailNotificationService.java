@@ -8,4 +8,7 @@ public interface IEmailNotificationService {
 
     boolean sendPasswordResetEmail(String toEmail, String recipientName, String resetCode,
                                    int expiryMinutes, boolean triggeredByAdmin);
+
+    default void sendPasswordChangedEmail(String toEmail, String recipientName) {
+    }
 }

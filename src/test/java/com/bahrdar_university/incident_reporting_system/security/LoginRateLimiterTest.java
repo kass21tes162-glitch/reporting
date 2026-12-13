@@ -52,4 +52,29 @@ class LoginRateLimiterTest {
         now.set(now.get().plus(Duration.ofMinutes(16)));
         assertThat(limiter.isBlocked(req, "locked@bdu.edu.et")).isFalse();
     }
+
+    @Test
+    void evictsExpiredEntriesWhenCapacityThresholdIsReached() {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-06T06:00:00Z"));
+        Clock clock = new Clock() {
+            @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+
+        LoginRateLimiter limiter = new LoginRateLimiter(3, Duration.ofMinutes(15), clock, 16);
+        for (int i = 0; i < 8; i++) {
+            MockHttpServletRequest r = new MockHttpServletRequest();
+            r.setRemoteAddr("10.0.0." + i);
+            limiter.recordFailure(r, "u" + i + "@gmail.com");
+        }
+        assertThat(limiter.trackedKeyCount()).isEqualTo(16);
+
+        now.set(now.get().plus(Duration.ofMinutes(20)));
+        MockHttpServletRequest fresh = new MockHttpServletRequest();
+        fresh.setRemoteAddr("10.0.1.1");
+        limiter.recordFailure(fresh, "fresh@gmail.com");
+
+        assertThat(limiter.trackedKeyCount()).isEqualTo(2);
+    }
 }

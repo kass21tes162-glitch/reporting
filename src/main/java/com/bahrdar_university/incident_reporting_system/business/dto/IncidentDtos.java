@@ -27,7 +27,13 @@ public final class IncidentDtos {
             @DecimalMin(value = "-90.0", message = "Latitude must be between -90 and 90")
             @DecimalMax(value = "90.0", message = "Latitude must be between -90 and 90") Double latitude,
             @DecimalMin(value = "-180.0", message = "Longitude must be between -180 and 180")
-            @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180") Double longitude) {
+            @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180") Double longitude,
+            Boolean urgent) {
+
+        public CreateRequest(Long categoryId, String location, LocalDateTime incidentDatetime,
+                             String description, Double latitude, Double longitude) {
+            this(categoryId, location, incidentDatetime, description, latitude, longitude, Boolean.FALSE);
+        }
     }
 
     public record StatusChangeRequest(
@@ -66,6 +72,7 @@ public final class IncidentDtos {
     public record Summary(UUID id, String reference, String categoryName, String location,
                           Double latitude, Double longitude,
                           LocalDateTime incidentDatetime, String priority, String priorityLabel,
+                          boolean urgent,
                           String status, String statusLabel, String reporterName, String assignedOfficerName,
                           LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime exportedAt) {
     }
@@ -92,6 +99,7 @@ public final class IncidentDtos {
     public record Detail(UUID id, String reference, CategoryRef category, String location,
                          Double latitude, Double longitude,
                          LocalDateTime incidentDatetime, String description, String priority, String priorityLabel,
+                         boolean urgent,
                          String status, String statusLabel, LocalDateTime createdAt, LocalDateTime updatedAt,
                          LocalDateTime closedAt, LocalDateTime exportedAt, Person reporter, Person assignedOfficer,
                          boolean assigned, List<ImageDto> images, List<UpdateDto> updates,

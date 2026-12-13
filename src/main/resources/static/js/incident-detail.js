@@ -58,7 +58,7 @@ export async function mountIncidentDetail({ user, root, backHref, backLabel }) {
       <div class="page-head">
         <div><a href="${backHref}" class="small">&larr; ${esc(backLabel)}</a>
           <h1 class="mt-1"><span class="mono">${esc(d.reference)}</span> &middot; ${esc(d.category.name)}</h1>
-          <div class="row mt-1">${statusBadge(d.status)}${staff ? priorityBadge(d.priority) : ''}
+          <div class="row mt-1">${statusBadge(d.status)}${staff ? priorityBadge(d.priority) : ''}${d.urgent ? '<span class="badge pr-CRITICAL">Urgent</span>' : ''}
             <span class="muted small">Reported ${fmtDateTime(d.createdAt)}</span></div></div>
       </div>
       <div class="card mb-2">${stepper(d.status)}</div>

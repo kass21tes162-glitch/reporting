@@ -55,7 +55,7 @@ export async function request(path, { method = 'GET', json, form, body, headers 
   try { data = await res.json(); } catch (e) { /* not json */ }
   const message = (data && data.message) || 'Request failed (' + res.status + ').';
 
-  if (res.status === 403 && retry && /security token/i.test(message)) {
+  if (res.status === 403 && retry && (/security token/i.test(message) || /access denied/i.test(message))) {
     await fetch('/api/auth/csrf', { credentials: 'same-origin' });
     return request(path, { method, json, form, body, headers, blob, retry: false });
   }

@@ -96,7 +96,7 @@ startPage({ title: 'User Management', roles: ['ADMIN'] }, async (me, root) => {
     const m = openModal(`<h2>Create user account</h2>
       <form id="u-form" class="stack" novalidate><div id="u-msg"></div>
         <div class="field"><label for="n-name">Full name <span class="req">*</span></label><input class="input" id="n-name" name="fullName" maxlength="100"><div class="field-error"></div></div>
-        <div class="field"><label for="n-email">Email <span class="req">*</span></label><input class="input" id="n-email" name="email" type="email" maxlength="150" placeholder="e.g. abebe@bdu.edu.et"><div class="field-error"></div></div>
+        <div class="field"><label for="n-email">Email <span class="req">*</span></label><input class="input" id="n-email" name="email" type="email" maxlength="150" placeholder="e.g. abebe@gmail.com"><div class="field-error"></div></div>
         <div class="form-grid">
           <div class="field"><label for="n-role">System Role <span class="req">*</span></label>
             <select id="n-role" name="role">

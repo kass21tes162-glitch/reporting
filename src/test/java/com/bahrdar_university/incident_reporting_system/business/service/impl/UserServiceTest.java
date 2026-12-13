@@ -173,6 +173,7 @@ class UserServiceTest {
         assertThat(u.getPasswordHash()).isEqualTo("newEncoded");
         assertThat(u.effectiveSessionVersion()).isEqualTo(1L);
         assertThat(savedToken.getUsedAt()).isNotNull();
+        verify(emailService).sendPasswordChangedEmail("abebe@gmail.com", "Test User");
     }
 
     @Test
@@ -201,6 +202,7 @@ class UserServiceTest {
         service.resetPassword(target.getPublicId(), "NewPass@123");
         assertThat(target.effectiveSessionVersion()).isEqualTo(1L);
         assertThat(target.getPasswordHash()).isEqualTo("newHash");
+        verify(emailService).sendPasswordChangedEmail("user5@bahrdar.edu.et", "Test User");
 
         UserPrincipal principal = new UserPrincipal(target);
         when(encoder.matches("NewPass@123", "newHash")).thenReturn(true);
@@ -211,6 +213,7 @@ class UserServiceTest {
         assertThat(target.effectiveSessionVersion()).isEqualTo(2L);
         assertThat(target.getPasswordHash()).isEqualTo("brandNewHash");
         verify(users, org.mockito.Mockito.times(2)).save(target);
+        verify(emailService, org.mockito.Mockito.times(2)).sendPasswordChangedEmail("user5@bahrdar.edu.et", "Test User");
     }
 
     @Test

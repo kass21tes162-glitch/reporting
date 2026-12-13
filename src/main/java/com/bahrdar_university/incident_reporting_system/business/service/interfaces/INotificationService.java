@@ -10,11 +10,24 @@ import java.util.UUID;
 
 public interface INotificationService {
     void notifyUser(User user, Incident incident, String message);
+
     void notifyAdmins(Incident incident, Long excludeUserId, String message);
+
+    default void notifyUrgentIncidentSms(Incident incident, Long excludeUserId, boolean includeReporter, String smsMessage) {
+    }
+
+    default void notifyUserSms(User user, Incident incident, String smsMessage) {
+    }
+
     PageResponse<NotificationDto> list(Long userId, boolean unreadOnly, int page, int size);
+
     UnreadCount unreadCount(Long userId);
+
     NotificationDto markRead(Long userId, UUID notificationId);
+
     int markAllRead(Long userId);
+
     void delete(Long userId, UUID notificationId);
+
     int deleteAll(Long userId);
 }

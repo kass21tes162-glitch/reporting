@@ -1,3 +1,7 @@
 ucsirs:
   sla:
     monitor-enabled: false
+  mail:
+    enabled: false
+  sms:
+    enabled: false

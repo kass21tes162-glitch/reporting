@@ -16,19 +16,31 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class LoginRateLimiter {
 
+    private static final int DEFAULT_MAX_TRACKED_KEYS = 10_000;
+
     private final int maxAttempts;
     private final Duration window;
     private final Clock clock;
+    private final int maxTrackedKeys;
     private final ConcurrentHashMap<String, Deque<Instant>> attempts = new ConcurrentHashMap<>();
 
     public LoginRateLimiter(int maxAttempts, Duration window) {
-        this(maxAttempts, window, Clock.systemUTC());
+        this(maxAttempts, window, Clock.systemUTC(), DEFAULT_MAX_TRACKED_KEYS);
     }
 
     public LoginRateLimiter(int maxAttempts, Duration window, Clock clock) {
+        this(maxAttempts, window, clock, DEFAULT_MAX_TRACKED_KEYS);
+    }
+
+    public LoginRateLimiter(int maxAttempts, Duration window, Clock clock, int maxTrackedKeys) {
         this.maxAttempts = Math.max(1, maxAttempts);
         this.window = window.isNegative() || window.isZero() ? Duration.ofMinutes(15) : window;
         this.clock = clock;
+        this.maxTrackedKeys = Math.max(16, maxTrackedKeys);
+    }
+
+    public int trackedKeyCount() {
+        return attempts.size();
     }
 
     public boolean isBlocked(HttpServletRequest request, String email) {
@@ -79,10 +91,33 @@ public class LoginRateLimiter {
     }
 
     private void addAttempt(String key, Instant now) {
+        if (attempts.size() >= maxTrackedKeys && !attempts.containsKey(key)) {
+            evictExpiredEntries(now);
+        }
         Deque<Instant> queue = attempts.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (queue) {
             prune(queue, now);
             queue.addLast(now);
+        }
+    }
+
+    private void evictExpiredEntries(Instant now) {
+        attempts.forEach((k, queue) -> {
+            synchronized (queue) {
+                prune(queue, now);
+                if (queue.isEmpty()) {
+                    attempts.remove(k, queue);
+                }
+            }
+        });
+        if (attempts.size() >= maxTrackedKeys) {
+            int excess = attempts.size() - maxTrackedKeys + 1;
+            var it = attempts.keySet().iterator();
+            while (it.hasNext() && excess > 0) {
+                it.next();
+                it.remove();
+                excess--;
+            }
         }
     }
 

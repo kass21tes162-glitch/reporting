@@ -13,7 +13,7 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetToken> findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDescIdDesc(Long userId);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update PasswordResetToken t set t.usedAt = :now where t.user.id = :userId and t.usedAt is null")
     int invalidateActiveTokens(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 }

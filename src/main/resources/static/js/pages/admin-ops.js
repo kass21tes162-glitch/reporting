@@ -9,6 +9,7 @@ const TABS = [
   ['contacts', 'Emergency Contacts'],
   ['sla', 'SLA Policies & Breaches'],
   ['shifts', 'Shifts & Devices'],
+  ['alerts', 'Email & SMS Alerts'],
   ['audit', 'Audit Logs']
 ];
 
@@ -40,6 +41,7 @@ startPage({ title: 'Campus Ops & Audit', roles: ['ADMIN'] }, async (user, root) 
       else if (activeTab === 'contacts') await renderContacts();
       else if (activeTab === 'sla') await renderSla();
       else if (activeTab === 'shifts') await renderShifts();
+      else if (activeTab === 'alerts') await renderAlerts();
       else await renderAudit();
     } catch (e) {
       body.innerHTML = `<div class="card">${errorState(e.message)}</div>`;
@@ -300,6 +302,42 @@ startPage({ title: 'Campus Ops & Audit', roles: ['ADMIN'] }, async (user, root) 
         loadTab();
       } catch (err) { toast(err.message, 'error'); }
     }));
+  }
+
+  async function renderAlerts() {
+    const info = await get('/api/admin/notifications/channels');
+    const logs = info.recentDeliveries || [];
+    body.innerHTML = `
+      <div class="grid grid-2 mb-2">
+        <div class="card">
+          <div class="card-head"><h2>Email notifications</h2></div>
+          <dl class="kv">
+            <dt>Status</dt><dd><span class="badge acc-${info.emailConfigured ? 'ACTIVE' : 'INACTIVE'}">${info.emailConfigured ? 'Configured' : 'Disabled'}</span></dd>
+            <dt>From</dt><dd class="mono small">${info.emailFrom ? esc(info.emailFrom) : '&mdash;'}</dd>
+            <dt>SMTP Host</dt><dd class="mono small">${info.emailHost ? esc(info.emailHost) : '&mdash;'}</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>SMS urgent alerts</h2></div>
+          <dl class="kv">
+            <dt>Status</dt><dd><span class="badge acc-${info.smsConfigured ? 'ACTIVE' : 'INACTIVE'}">${info.smsConfigured ? 'Configured' : 'Disabled'}</span></dd>
+            <dt>Provider</dt><dd class="mono small">${esc(info.smsProvider || 'none')}</dd>
+            <dt>Trigger</dt><dd class="small">Immediate on urgent reports, urgent status changes, priority upgrades &amp; SLA breaches</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Recent Email &amp; SMS dispatches (${logs.length})</h2></div>
+        ${logs.length ? `<div class="table-wrap"><table class="table-stack"><thead><tr><th>Time</th><th>Channel</th><th>Recipient</th><th>Reference</th><th>Status</th><th>Details</th></tr></thead><tbody>
+          ${logs.map((d) => `<tr>
+            <td class="nowrap small">${fmtDateTime(d.timestamp)}</td>
+            <td><span class="badge">${esc(d.channel)}</span></td>
+            <td class="small">${esc(d.recipientName || '')} <span class="muted">${esc(d.recipient)}</span></td>
+            <td class="mono small">${d.reference ? esc(d.reference) : '&mdash;'}</td>
+            <td><span class="badge">${esc(d.status)}</span></td>
+            <td class="small">${d.detail ? esc(d.detail) : '&mdash;'}</td>
+          </tr>`).join('')}</tbody></table></div>` : '<p class="muted small">No Email or SMS dispatches recorded yet in this server session.</p>'}
+      </div>`;
   }
 
   async function renderAudit() {

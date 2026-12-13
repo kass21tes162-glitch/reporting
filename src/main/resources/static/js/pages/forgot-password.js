@@ -20,7 +20,7 @@ function showStep(step, prefillEmail = '') {
   const showReset = step === 'reset';
   stepRequest.classList.toggle('hidden', showReset);
   stepReset.classList.toggle('hidden', !showReset);
-  if (showReset && prefillEmail && !resetForm.email.value) {
+  if (showReset && prefillEmail) {
     resetForm.email.value = prefillEmail;
   }
 }
@@ -39,7 +39,10 @@ function clearErrors(form) {
 
 const params = new URLSearchParams(window.location.search);
 if (params.get('code') || params.get('step') === 'reset') {
-  if (params.get('code')) resetForm.code.value = params.get('code');
+  if (params.get('code')) {
+    resetForm.code.value = params.get('code');
+    msgReset.innerHTML = alertBox('info', 'Reset link verified. Enter and confirm your new password below.');
+  }
   showStep('reset', params.get('email') || '');
 }
 
@@ -77,7 +80,7 @@ requestForm.addEventListener('submit', async (e) => {
       method: 'POST',
       json: { email }
     });
-    msgReset.innerHTML = alertBox('info', (res && res.message) || 'If an active account exists for this email, a password reset code has been sent.');
+    msgReset.innerHTML = alertBox('info', (res && res.message) || 'If an active account exists for this email, a password reset code and link have been sent.');
     showStep('reset', email);
   } catch (err) {
     msgRequest.innerHTML = alertBox('error', err.message);

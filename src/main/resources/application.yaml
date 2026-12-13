@@ -2,10 +2,13 @@ spring:
   application:
     name: incident_reporting_system
 
+  config:
+    import: optional:file:.env[.properties]
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/incident_reporting_db}
     username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:kassa}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -29,19 +32,19 @@ spring:
       max-request-size: 16MB
 
   mail:
-    host: smtp.gmail.com
-    port: 465
-    username: kass21tes16.2@gmail.com
-    password: ampsbscumcmkyyg
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
           auth: true
           ssl:
             enable: true
-          connectiontimeout: 10000
-          timeout: 10000
-          writetimeout: 10000
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 springdoc:
   swagger-ui:
@@ -57,6 +60,8 @@ server:
       timeout: ${SESSION_TIMEOUT:15m}
 
 ucsirs:
+  app:
+    base-url: ${UCSIRS_BASE_URL:http://localhost:8081}
   upload-dir: ${UCSIRS_UPLOAD_DIR:./uploads}
   cors:
     allowed-origins: ${UCSIRS_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
@@ -67,16 +72,33 @@ ucsirs:
     login-max-attempts: ${UCSIRS_LOGIN_MAX_ATTEMPTS:5}
     login-window-minutes: ${UCSIRS_LOGIN_WINDOW_MINUTES:15}
   mail:
-    enabled: true
-    from: kass21tes16.2@gmail.com
+    enabled: ${UCSIRS_MAIL_ENABLED:false}
+    provider: ${UCSIRS_MAIL_PROVIDER:smtp}
+    from: ${UCSIRS_MAIL_FROM:no-reply@bit.bdu.edu.et}
+    api-key: ${UCSIRS_MAIL_API_KEY:}
+    webhook-url: ${UCSIRS_MAIL_WEBHOOK_URL:}
+  sms:
+    enabled: ${UCSIRS_SMS_ENABLED:false}
+    provider: ${UCSIRS_SMS_PROVIDER:log}
+    from: ${UCSIRS_SMS_FROM:BiT-UCSIRS}
+    default-country-code: ${UCSIRS_SMS_COUNTRY_CODE:+251}
+    alert-recipients: ${UCSIRS_SMS_ALERT_RECIPIENTS:}
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+      from-number: ${TWILIO_FROM_NUMBER:}
+    webhook:
+      url: ${UCSIRS_SMS_WEBHOOK_URL:}
+      api-key: ${UCSIRS_SMS_WEBHOOK_API_KEY:}
+      auth-header: ${UCSIRS_SMS_WEBHOOK_AUTH_HEADER:Authorization}
   sla:
     monitor-enabled: ${UCSIRS_SLA_MONITOR_ENABLED:true}
     monitor-interval-ms: ${UCSIRS_SLA_MONITOR_INTERVAL_MS:300000}
   bootstrap:
     admin:
-      email: ${UCSIRS_ADMIN_EMAIL:admin@bahrdar.edu.et}
+      email: ${UCSIRS_ADMIN_EMAIL:}
       full-name: ${UCSIRS_ADMIN_NAME:System Administrator}
-      password: ${UCSIRS_ADMIN_PASSWORD:Admin@12345}
+      password: ${UCSIRS_ADMIN_PASSWORD:}
 
 logging:
   level:

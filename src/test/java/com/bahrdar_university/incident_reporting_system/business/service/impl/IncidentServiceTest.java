@@ -176,4 +176,50 @@ class IncidentServiceTest {
         String csv = service.exportCsv(adminPrincipal, new Filter(null, null, null, null, null, null, null, null, null));
         assertThat(csv).contains("\"'=CMD|'calc'!A0\"");
     }
+
+    @Test
+    void urgentIncidentTriggersEmailAndSmsOnSubmitAndStatusChange() {
+        User student = user(10L, Role.USER);
+        User admin = user(1L, Role.ADMIN);
+        UserPrincipal studentPrincipal = new UserPrincipal(student);
+        UserPrincipal adminPrincipal = new UserPrincipal(admin);
+
+        when(users.findById(10L)).thenReturn(Optional.of(student));
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(categories.findById(1L)).thenReturn(Optional.of(category(1L)));
+        when(storage.validate(null)).thenReturn(List.of());
+
+        Incident[] holder = new Incident[1];
+        when(incidents.save(any(Incident.class))).thenAnswer(inv -> {
+            Incident i = inv.getArgument(0);
+            if (i.getId() == null) {
+                i.setId(88L);
+            }
+            holder[0] = i;
+            return i;
+        });
+        when(images.findByIncidentIdOrderByIdAsc(88L)).thenReturn(List.of());
+        when(updates.findByIncidentIdAndVisibleToReporterTrueOrderByCreatedAtAscIdAsc(88L)).thenReturn(List.of());
+        when(updates.findByIncidentIdOrderByCreatedAtAscIdAsc(88L)).thenReturn(List.of());
+        when(assignments.findByIncidentIdOrderByAssignedAtDescIdDesc(88L)).thenReturn(List.of());
+
+        Detail created = service.create(studentPrincipal, new CreateRequest(
+                1L, "Engineering Labs", LocalDateTime.now().minusMinutes(5),
+                "Electrical smoke in lab room 204", 11.5985, 37.3970, true), null);
+
+        assertThat(created.urgent()).isTrue();
+        assertThat(created.priority()).isNull();
+        assertThat(holder[0].getPriority()).isEqualTo(Priority.CRITICAL);
+        verify(notifications).notifyUser(eq(student), any(Incident.class), contains("[URGENT]"));
+        verify(notifications).notifyAdmins(any(Incident.class), isNull(), contains("[URGENT]"));
+        verify(notifications).notifyUrgentIncidentSms(any(Incident.class), isNull(), eq(true), contains("INC-000088"));
+
+        when(incidents.findWithDetailsByPublicId(holder[0].getPublicId())).thenReturn(Optional.of(holder[0]));
+        Detail reviewed = service.changeStatus(adminPrincipal, holder[0].getPublicId(),
+                new StatusChangeRequest(IncidentStatus.UNDER_REVIEW, "Checking immediately", true));
+
+        assertThat(reviewed.status()).isEqualTo("UNDER_REVIEW");
+        verify(notifications).notifyAdmins(eq(holder[0]), eq(1L), contains("Under Review"));
+        verify(notifications).notifyUrgentIncidentSms(eq(holder[0]), eq(1L), eq(true), contains("Submitted -> Under Review"));
+    }
 }

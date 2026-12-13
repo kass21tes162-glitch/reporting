@@ -103,6 +103,8 @@ public class IncidentService implements IIncidentService {
         // Validate all files first so nothing is written when any file is invalid.
         List<ValidatedImage> validated = storage.validate(files);
 
+        boolean urgent = Boolean.TRUE.equals(req.urgent());
+
         Incident incident = new Incident();
         incident.setReporter(reporter);
         incident.setCategory(category);
@@ -111,7 +113,7 @@ public class IncidentService implements IIncidentService {
         incident.setLongitude(req.longitude());
         incident.setIncidentDatetime(req.incidentDatetime());
         incident.setDescription(req.description().trim());
-        incident.setPriority(Priority.MEDIUM);
+        incident.setPriority(urgent ? Priority.CRITICAL : Priority.MEDIUM);
         incident.setStatus(IncidentStatus.SUBMITTED);
         incidents.save(incident);
 
@@ -122,12 +124,23 @@ public class IncidentService implements IIncidentService {
                     stored.contentType(), stored.size()));
         }
 
-        addUpdate(incident, reporter, UpdateType.SUBMISSION, "Incident report submitted.", true);
+        addUpdate(incident, reporter, UpdateType.SUBMISSION,
+                urgent ? "Urgent incident report submitted." : "Incident report submitted.", true);
         String ref = incident.getReference();
-        notifications.notifyUser(reporter, incident, "Your report " + ref + " was received and is waiting for review.");
-        notifications.notifyAdmins(incident, null, "New incident " + ref + " (" + category.getName() + ") at "
-                + incident.getLocation() + " needs review.");
-        recordAudit(reporter, "INCIDENT_CREATED", incident, "Submitted " + ref + " in " + category.getName());
+        String tag = urgent ? "[URGENT] " : "";
+        notifications.notifyUser(reporter, incident,
+                tag + "Your report " + ref + " (" + category.getName() + " at " + incident.getLocation()
+                        + ") was received and is waiting for review.");
+        notifications.notifyAdmins(incident, null,
+                tag + "New incident " + ref + " (" + category.getName() + ") at "
+                        + incident.getLocation() + " reported by " + reporter.getFullName() + " needs review.");
+        if (urgent) {
+            notifications.notifyUrgentIncidentSms(incident, null, true,
+                    "Urgent report " + ref + " (" + category.getName() + ") at " + incident.getLocation()
+                            + " reported by " + reporter.getFullName() + ". Immediate response required.");
+        }
+        recordAudit(reporter, "INCIDENT_CREATED", incident,
+                (urgent ? "Submitted URGENT " : "Submitted ") + ref + " in " + category.getName());
         return toDetail(incident, reporter);
     }
 
@@ -305,31 +318,50 @@ public class IncidentService implements IIncidentService {
         String ref = incident.getReference();
         User reporter = incident.getReporter();
         User officer = incident.getAssignedOfficer();
+        boolean urgent = isUrgent(incident);
+        String tag = urgent ? "[URGENT] " : "";
         switch (to) {
-            case UNDER_REVIEW -> notifications.notifyUser(reporter, incident,
-                    "Your report " + ref + " is now under review.");
+            case UNDER_REVIEW -> {
+                notifications.notifyUser(reporter, incident,
+                        tag + "Your report " + ref + " is now under review.");
+                notifications.notifyAdmins(incident, actor.getId(),
+                        tag + actor.getFullName() + " moved " + ref + " to Under Review.");
+            }
             case IN_PROGRESS -> {
                 if (from == IncidentStatus.RESOLVED) {
                     notifications.notifyUser(officer, incident,
-                            ref + " was sent back for further work. Check the administrator's note.");
-                    notifications.notifyUser(reporter, incident, "Work on your report " + ref + " has resumed.");
-                } else {
-                    notifications.notifyUser(reporter, incident, "Work has started on your report " + ref + ".");
+                            tag + ref + " was sent back for further work. Check the administrator's note.");
+                    notifications.notifyUser(reporter, incident,
+                            tag + "Work on your report " + ref + " has resumed.");
                     notifications.notifyAdmins(incident, actor.getId(),
-                            actor.getFullName() + " started work on " + ref + ".");
+                            tag + actor.getFullName() + " sent " + ref + " back to In Progress.");
+                } else {
+                    notifications.notifyUser(reporter, incident,
+                            tag + "Work has started on your report " + ref + ".");
+                    notifications.notifyAdmins(incident, actor.getId(),
+                            tag + actor.getFullName() + " started work on " + ref + ".");
                 }
             }
             case RESOLVED -> {
-                notifications.notifyUser(reporter, incident, "Your report " + ref + " was marked as resolved.");
+                notifications.notifyUser(reporter, incident,
+                        tag + "Your report " + ref + " was marked as resolved.");
                 notifications.notifyAdmins(incident, actor.getId(),
-                        actor.getFullName() + " completed " + ref + " and it is ready for your review.");
+                        tag + actor.getFullName() + " completed " + ref + " and it is ready for your review.");
             }
             case CLOSED -> {
-                notifications.notifyUser(reporter, incident, "Your report " + ref + " has been closed.");
-                notifications.notifyUser(officer, incident, ref + " was closed by the administrator.");
+                notifications.notifyUser(reporter, incident,
+                        tag + "Your report " + ref + " has been closed.");
+                notifications.notifyUser(officer, incident,
+                        tag + ref + " was closed by the administrator.");
+                notifications.notifyAdmins(incident, actor.getId(),
+                        tag + actor.getFullName() + " closed " + ref + ".");
             }
             default -> {
             }
+        }
+        if (urgent) {
+            notifications.notifyUrgentIncidentSms(incident, actor.getId(), true,
+                    "Urgent incident " + ref + " status changed: " + from.getLabel() + " -> " + to.getLabel() + ".");
         }
     }
 
@@ -369,12 +401,23 @@ public class IncidentService implements IIncidentService {
         }
 
         String ref = incident.getReference();
-        notifications.notifyUser(officer, incident, "You were assigned to " + ref + " ("
+        boolean urgent = isUrgent(incident);
+        String tag = urgent ? "[URGENT] " : "";
+        notifications.notifyUser(officer, incident, tag + "You were assigned to " + ref + " ("
                 + incident.getCategory().getName() + ").");
         notifications.notifyUser(incident.getReporter(), incident,
-                "Your report " + ref + " was assigned to a security officer.");
+                tag + "Your report " + ref + " was assigned to a security officer.");
+        notifications.notifyAdmins(incident, admin.getId(),
+                tag + ref + " was assigned to " + officer.getFullName() + ".");
         if (previous != null && !previous.getId().equals(officer.getId())) {
             notifications.notifyUser(previous, incident, ref + " was reassigned to another officer.");
+        }
+        if (urgent) {
+            notifications.notifyUserSms(officer, incident,
+                    "Assigned urgent incident " + ref + " (" + incident.getCategory().getName() + ") at "
+                            + incident.getLocation() + ". Please respond immediately.");
+            notifications.notifyUserSms(incident.getReporter(), incident,
+                    "Your urgent report " + ref + " was assigned to security officer " + officer.getFullName() + ".");
         }
         recordAudit(admin, "INCIDENT_ASSIGNED", incident, "Assigned " + ref + " to " + officer.getEmail());
         return toDetail(incident, admin);
@@ -398,6 +441,14 @@ public class IncidentService implements IIncidentService {
                 "Priority changed from " + old.getLabel() + " to " + priority.getLabel() + ".", false);
         notifications.notifyUser(incident.getAssignedOfficer(), incident,
                 "Priority of " + incident.getReference() + " is now " + priority.getLabel() + ".");
+        if (isUrgent(incident)) {
+            String urgentMsg = "[URGENT] Priority of " + incident.getReference() + " at "
+                    + incident.getLocation() + " was set to " + priority.getLabel() + ".";
+            notifications.notifyAdmins(incident, admin.getId(), urgentMsg);
+            notifications.notifyUrgentIncidentSms(incident, admin.getId(), false,
+                    "Incident " + incident.getReference() + " marked " + priority.getLabel()
+                            + " priority at " + incident.getLocation() + ".");
+        }
         recordAudit(admin, "INCIDENT_PRIORITY_CHANGED", incident, old.name() + " -> " + priority.name());
         return toDetail(incident, admin);
     }
@@ -545,6 +596,7 @@ public class IncidentService implements IIncidentService {
                 i.getLocation(), i.getLatitude(), i.getLongitude(), i.getIncidentDatetime(), i.getDescription(),
                 reporterUser ? null : i.getPriority().name(),
                 reporterUser ? null : i.getPriority().getLabel(),
+                isUrgent(i),
                 i.getStatus().name(), i.getStatus().getLabel(),
                 i.getCreatedAt(), i.getUpdatedAt(), i.getClosedAt(),
                 reporterUser ? null : i.getExportedAt(),
@@ -553,6 +605,10 @@ public class IncidentService implements IIncidentService {
                         : new Person(officer.getPublicId(), officer.getFullName(), officer.getEmail(), officer.getPhone()),
                 officer != null,
                 imageDtos, updateDtos, assignmentDtos, actionsFor(viewer, i));
+    }
+
+    private static boolean isUrgent(Incident incident) {
+        return incident.getPriority() == Priority.HIGH || incident.getPriority() == Priority.CRITICAL;
     }
 
     private UpdateDto toUpdateDto(IncidentUpdate u, User viewer) {

@@ -70,6 +70,12 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
         <div class="field full"><label for="description">Description <span class="req">*</span></label>
           <textarea class="input" id="description" name="description" maxlength="5000" rows="6" placeholder="What happened? Who or what was involved? Is anyone in danger?"></textarea>
           <div class="row between"><div class="field-error"></div><span class="help" id="desc-count">0 / 5000</span></div></div>
+        <div class="field full">
+          <label class="check" for="urgent">
+            <input type="checkbox" id="urgent" name="urgent">
+            <span><strong>Urgent / Emergency</strong> &mdash; immediately send SMS &amp; email alerts to administrators and the assigned security officer</span>
+          </label>
+        </div>
         <div class="field full"><label>Supporting images (optional)</label>
           <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose images to upload">
             ${icon('upload')}<div><strong>Click to choose</strong> or drag images here</div>
@@ -232,6 +238,7 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
     fd.append('incidentDatetime', form.incidentDatetime.value);
     fd.append('location', form.location.value.trim());
     fd.append('description', form.description.value.trim());
+    fd.append('urgent', form.urgent.checked ? 'true' : 'false');
     if (coords) {
       fd.append('latitude', String(coords.lat));
       fd.append('longitude', String(coords.lng));

@@ -81,6 +81,7 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
         if (localTestDbPrepared) {
             return;
         }
+        String testUrl = adminUrl.replaceFirst("/postgres(\\?.*)?$", "/" + TEST_DB_NAME + "$1");
         try (Connection conn = DriverManager.getConnection(adminUrl, user, pass);
              ResultSet rs = conn.getMetaData().getCatalogs()) {
             boolean exists = false;
@@ -88,6 +89,15 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
                 if (TEST_DB_NAME.equalsIgnoreCase(rs.getString("TABLE_CAT"))) {
                     exists = true;
                     break;
+                }
+            }
+            if (exists && hasStaleFlywayHistory(testUrl, user, pass)) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '"
+                            + TEST_DB_NAME + "' AND pid <> pg_backend_pid()");
+                    st.execute("DROP DATABASE IF EXISTS " + TEST_DB_NAME);
+                    exists = false;
+                    log.info("Dropped stale isolated test database {} due to outdated Flyway history", TEST_DB_NAME);
                 }
             }
             if (!exists) {
@@ -99,6 +109,25 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
             localTestDbPrepared = true;
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to prepare isolated test database " + TEST_DB_NAME, ex);
+        }
+    }
+
+    private static boolean hasStaleFlywayHistory(String testUrl, String user, String pass) {
+        try (Connection testConn = DriverManager.getConnection(testUrl, user, pass);
+             Statement st = testConn.createStatement();
+             ResultSet existsRs = st.executeQuery(
+                     "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
+                             + "WHERE table_schema = 'public' AND table_name = 'flyway_schema_history')")) {
+            if (!existsRs.next() || !existsRs.getBoolean(1)) {
+                return false;
+            }
+            try (ResultSet staleRs = st.executeQuery(
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE (version IS NOT NULL AND version <> '1') OR success = false")) {
+                return staleRs.next() && staleRs.getInt(1) > 0;
+            }
+        } catch (Exception ex) {
+            log.warn("Could not inspect Flyway history in {}: {}", TEST_DB_NAME, ex.getMessage());
+            return false;
         }
     }
 }

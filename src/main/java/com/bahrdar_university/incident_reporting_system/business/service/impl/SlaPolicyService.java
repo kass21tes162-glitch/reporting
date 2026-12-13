@@ -179,6 +179,10 @@ public class SlaPolicyService implements ISlaPolicyService {
         if (incident.getAssignedOfficer() != null) {
             notifications.notifyUser(incident.getAssignedOfficer(), incident, message);
         }
+        if (incident.getPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.HIGH
+                || incident.getPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.CRITICAL) {
+            notifications.notifyUrgentIncidentSms(incident, null, false, message);
+        }
     }
 
     private Optional<SlaPolicy> resolvePolicy(Incident incident) {

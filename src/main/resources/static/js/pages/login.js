@@ -10,7 +10,7 @@ if (params.get('idle')) msg.innerHTML = alertBox('warn', 'You were automatically
 if (params.get('expired')) msg.innerHTML = alertBox('warn', 'Your session has expired. Please sign in again.');
 if (params.get('out')) msg.innerHTML = alertBox('success', 'You have been signed out.');
 if (params.get('registered')) msg.innerHTML = alertBox('success', 'Account created. You can sign in now.');
-if (params.get('reset')) msg.innerHTML = alertBox('success', 'Password updated successfully. You can sign in with your new password.');
+if (params.get('reset')) msg.innerHTML = alertBox('success', 'Password updated successfully. A confirmation email has been sent and you can sign in with your new password.');
 
 document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 initPasswordToggles(document);

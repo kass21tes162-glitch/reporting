@@ -34,3 +34,9 @@ build/
 
 ### Local uploads ###
 uploads/
+
+### Local environment secrets ###
+.env
+.env.*
+!.env.example
+application-local.yaml

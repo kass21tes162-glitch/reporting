@@ -11,6 +11,8 @@ public class IncidentMapper {
 
     public Summary toSummary(Incident i, Role viewerRole) {
         boolean reporterUser = viewerRole == Role.USER;
+        boolean urgent = i.getPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.HIGH
+                || i.getPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.CRITICAL;
         return new Summary(
                 i.getPublicId(),
                 i.getReference(),
@@ -21,6 +23,7 @@ public class IncidentMapper {
                 i.getIncidentDatetime(),
                 reporterUser ? null : i.getPriority().name(),
                 reporterUser ? null : i.getPriority().getLabel(),
+                urgent,
                 i.getStatus().name(),
                 i.getStatus().getLabel(),
                 reporterUser ? null : i.getReporter().getFullName(),

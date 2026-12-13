@@ -215,11 +215,21 @@ public class IncidentCollaborationService implements IIncidentCollaborationServi
                 "Incident escalated (" + previous.getLabel() + " -> " + req.newPriority().getLabel() + "): " + saved.getReason(),
                 false));
 
-        String alertMsg = incident.getReference() + " was escalated to " + req.newPriority().getLabel() + ".";
+        String alertMsg = "[URGENT] " + incident.getReference() + " was escalated to " + req.newPriority().getLabel() + ".";
         if (targetAdmin != null) {
             notifications.notifyUser(targetAdmin, incident, alertMsg);
         } else {
             notifications.notifyAdmins(incident, actor.getId(), alertMsg);
+        }
+        if (req.newPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.HIGH
+                || req.newPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.CRITICAL) {
+            if (targetAdmin != null) {
+                notifications.notifyUserSms(targetAdmin, incident,
+                        "Escalated to " + req.newPriority().getLabel() + ": " + saved.getReason());
+            }
+            notifications.notifyUrgentIncidentSms(incident, actor.getId(), false,
+                    incident.getReference() + " escalated to " + req.newPriority().getLabel()
+                            + " at " + incident.getLocation() + ". Reason: " + saved.getReason());
         }
         auditLog.record(actor, "INCIDENT_ESCALATED", "INCIDENT",
                 incident.getPublicId().toString(),

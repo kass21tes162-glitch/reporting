@@ -185,6 +185,7 @@ public class UserService implements IUserService {
         target.setPasswordHash(encoder.encode(newPassword));
         target.bumpSessionVersion();
         users.save(target);
+        dispatchPasswordChangedEmailAfterCommit(target);
     }
 
     @Transactional(readOnly = true)
@@ -225,6 +226,7 @@ public class UserService implements IUserService {
         u.setPasswordHash(encoder.encode(r.newPassword()));
         u.bumpSessionVersion();
         users.save(u);
+        dispatchPasswordChangedEmailAfterCommit(u);
     }
 
     // ---------- password reset via email ----------
@@ -243,7 +245,7 @@ public class UserService implements IUserService {
             dispatchPasswordResetEmailAfterCommit(user, code, false);
         });
         return new PasswordResetResponse(
-                "If an active account exists for this email, a password reset code has been sent.");
+                "If an active account exists for this email, a password reset code and link have been sent.");
     }
 
     @Override
@@ -272,7 +274,7 @@ public class UserService implements IUserService {
             throw ApiException.badRequest("Invalid or expired password reset code.");
         }
 
-        String suppliedHash = sha256Hex(r.code().trim());
+        String suppliedHash = sha256Hex(r.code().replaceAll("\\s+", ""));
         boolean matches = MessageDigest.isEqual(
                 suppliedHash.getBytes(StandardCharsets.UTF_8),
                 token.getTokenHash().getBytes(StandardCharsets.UTF_8));
@@ -293,6 +295,7 @@ public class UserService implements IUserService {
         passwordResetTokens.save(token);
         passwordResetTokens.invalidateActiveTokens(user.getId(), now);
         recordAudit(user, "PASSWORD_RESET_COMPLETED", user, "Password reset completed for " + user.getEmail());
+        dispatchPasswordChangedEmailAfterCommit(user);
         return new PasswordResetResponse("Password has been reset successfully. You can now log in.");
     }
 
@@ -400,17 +403,27 @@ public class UserService implements IUserService {
         if (emailService == null) {
             return;
         }
+        runAfterCommit(() -> emailService.sendPasswordResetEmail(
+                user.getEmail(), user.getFullName(), code, passwordResetExpirationMinutes, triggeredByAdmin));
+    }
+
+    private void dispatchPasswordChangedEmailAfterCommit(User user) {
+        if (emailService == null || user == null) {
+            return;
+        }
+        runAfterCommit(() -> emailService.sendPasswordChangedEmail(user.getEmail(), user.getFullName()));
+    }
+
+    private static void runAfterCommit(Runnable action) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    emailService.sendPasswordResetEmail(
-                            user.getEmail(), user.getFullName(), code, passwordResetExpirationMinutes, triggeredByAdmin);
+                    action.run();
                 }
             });
         } else {
-            emailService.sendPasswordResetEmail(
-                    user.getEmail(), user.getFullName(), code, passwordResetExpirationMinutes, triggeredByAdmin);
+            action.run();
         }
     }
 
