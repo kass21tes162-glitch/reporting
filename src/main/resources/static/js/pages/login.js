@@ -11,6 +11,24 @@ if (params.get('expired')) msg.innerHTML = alertBox('warn', 'Your session has ex
 if (params.get('out')) msg.innerHTML = alertBox('success', 'You have been signed out.');
 if (params.get('registered')) msg.innerHTML = alertBox('success', 'Account created. You can sign in now.');
 if (params.get('reset')) msg.innerHTML = alertBox('success', 'Password updated successfully. A confirmation email has been sent and you can sign in with your new password.');
+if (params.get('googleLink') === 'required') {
+  msg.innerHTML = alertBox('warn', 'An account already exists with this email. Sign in with your password below to verify ownership and link your Google account.');
+}
+const GOOGLE_ERRORS = {
+  not_configured: 'Google Sign-In is not configured on this server yet. Please sign in with your email and password.',
+  account_inactive: 'This account is inactive. Contact an administrator for assistance.',
+  unverified_email: 'Your Google email address must be verified before you can sign in.',
+  missing_email: 'Google did not provide an email address for this account.',
+  missing_subject: 'Could not verify your Google account identity. Please try again.',
+  staff_link_not_allowed: 'Existing staff accounts cannot be linked automatically with Google. Please sign in with your password.',
+  google_account_conflict: 'This account is already linked to a different Google account.',
+  access_denied: 'Google Sign-In was canceled.',
+  oauth2_failed: 'Google Sign-In could not be completed. Please try again.'
+};
+const googleErr = params.get('googleError');
+if (googleErr) {
+  msg.innerHTML = alertBox('error', GOOGLE_ERRORS[googleErr] || GOOGLE_ERRORS.oauth2_failed);
+}
 
 document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 initPasswordToggles(document);

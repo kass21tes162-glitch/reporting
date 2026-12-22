@@ -22,6 +22,9 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         if (!user.isActive()) {
             throw new UsernameNotFoundException("Account is inactive.");
         }
+        if (!user.hasLocalPassword()) {
+            throw new UsernameNotFoundException("Invalid email or password.");
+        }
         return new UserPrincipal(user);
     }
 }

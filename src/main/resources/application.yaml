@@ -2,6 +2,10 @@ spring:
   application:
     name: incident_reporting_system
 
+  devtools:
+    restart:
+      enabled: ${DEVTOOLS_RESTART_ENABLED:false}
+
   config:
     import: optional:file:.env[.properties]
 
@@ -68,6 +72,10 @@ ucsirs:
   auth:
     allowed-email-domains: ${UCSIRS_ALLOWED_EMAIL_DOMAINS:}
     password-reset-expiration-minutes: ${UCSIRS_PASSWORD_RESET_EXPIRATION_MINUTES:15}
+  oauth2:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
   security:
     login-max-attempts: ${UCSIRS_LOGIN_MAX_ATTEMPTS:5}
     login-window-minutes: ${UCSIRS_LOGIN_WINDOW_MINUTES:15}

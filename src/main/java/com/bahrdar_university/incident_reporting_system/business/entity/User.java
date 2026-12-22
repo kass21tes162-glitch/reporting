@@ -34,8 +34,17 @@ public class User {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 100)
+    public static final String AUTH_PROVIDER_LOCAL = "LOCAL";
+    public static final String AUTH_PROVIDER_GOOGLE = "GOOGLE";
+
+    @Column(name = "password_hash", length = 100)
     private String passwordHash;
+
+    @Column(name = "google_subject", unique = true, length = 255)
+    private String googleSubject;
+
+    @Column(name = "auth_provider", nullable = false, length = 20)
+    private String authProvider = AUTH_PROVIDER_LOCAL;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -91,6 +100,10 @@ public class User {
         updatedAt = LocalDateTime.now();
     }
     public boolean isActive() { return accountStatus == AccountStatus.ACTIVE; }
+
+    public boolean hasLocalPassword() { return passwordHash != null && !passwordHash.isBlank(); }
+
+    public boolean isGoogleLinked() { return googleSubject != null && !googleSubject.isBlank(); }
 
     public long effectiveSessionVersion() {
         return sessionVersion == null ? 0L : sessionVersion;
