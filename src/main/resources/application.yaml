@@ -58,7 +58,8 @@ springdoc:
       header-name: X-XSRF-TOKEN
 
 server:
-  port: ${SERVER_PORT:8081}
+  port: ${PORT:${SERVER_PORT:8081}}
+  forward-headers-strategy: framework
   servlet:
     session:
       timeout: ${SESSION_TIMEOUT:15m}

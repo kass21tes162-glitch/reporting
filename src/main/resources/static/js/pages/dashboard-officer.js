@@ -1,7 +1,7 @@
 import { startPage } from '../page.js';
 import { get } from '../api.js';
 import { icon } from '../icons.js';
-import { esc, STATUS, STATUS_COLORS, PRIORITY, PRIORITY_COLORS, skeletonCards, errorState, emptyState, incidentRows, applyWidths } from '../ui.js';
+import { esc, STATUS, STATUS_COLORS, PRIORITY, PRIORITY_COLORS, skeletonCards, errorState, emptyState, incidentRows, bindIncidentRowClicks, applyWidths } from '../ui.js';
 import { donut } from '../charts.js';
 import { DETAIL } from '../shell.js';
 
@@ -33,6 +33,7 @@ startPage({ title: 'Officer Dashboard', roles: ['OFFICER'] }, async (user, root)
           </div>
         </div>`;
       applyWidths(root);
+      bindIncidentRowClicks(root);
     } catch (e) {
       root.innerHTML = `<div class="card">${errorState(e.message)}</div>`;
       root.querySelector('#retry').addEventListener('click', load);

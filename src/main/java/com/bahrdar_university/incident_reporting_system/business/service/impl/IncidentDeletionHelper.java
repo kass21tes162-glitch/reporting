@@ -13,6 +13,7 @@ import java.util.List;
 public class IncidentDeletionHelper {
 
     private static final List<String> CHILD_ENTITIES = List.of(
+            "SlaNotificationHistory",
             "EvidenceNote",
             "IncidentComment",
             "IncidentEscalation",

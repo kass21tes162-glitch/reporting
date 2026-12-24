@@ -22,13 +22,14 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Handles Google OIDC sign-in with strict account-linking rules:
+ * Handles Google OIDC sign-in with verified-email account matching and role preservation:
  * <ul>
  *   <li>Accepts any verified Google account regardless of email domain.</li>
  *   <li>Matches returning users strictly by immutable Google subject ({@code sub}).</li>
- *   <li>Never auto-links existing accounts by email alone; existing {@code USER} accounts
- *       must authenticate ownership with their password first.</li>
- *   <li>Never auto-links {@code OFFICER} or {@code ADMIN} accounts.</li>
+ *   <li>Matches existing active {@code USER}, {@code OFFICER}, and {@code ADMIN} accounts
+ *       by exact normalized verified Google email, links {@code google_subject} once,
+ *       and preserves the existing role and password hash (no duplicates).</li>
+ *   <li>Never bypasses inactive account checks or conflicting Google identity checks.</li>
  *   <li>New Google accounts are always created strictly with role {@code USER}.</li>
  * </ul>
  */
@@ -102,22 +103,26 @@ public class GoogleOAuth2UserService extends OidcUserService {
             return new GoogleOidcUserPrincipal(existing, oidcUser);
         }
 
-        // 2. Existing account with matching email -> NEVER auto-link
+        // 2. Existing account with matching verified email -> reuse & link (preserve role and password)
         Optional<User> byEmail = users.findByEmailIgnoreCase(email);
         if (byEmail.isPresent()) {
             User existing = byEmail.get();
             if (!existing.isActive()) {
                 throw oauthError("account_inactive", "Account is inactive.");
             }
-            if (existing.getRole() != Role.USER) {
-                throw oauthError("staff_link_not_allowed",
-                        "Staff accounts cannot be linked automatically with Google.");
-            }
             if (existing.isGoogleLinked() && !subject.equals(existing.getGoogleSubject())) {
                 throw oauthError("google_account_conflict",
                         "This account is already linked to a different Google identity.");
             }
-            throw new PendingGoogleLinkException(new PendingGoogleLink(subject, email, Instant.now()));
+            if (!existing.isGoogleLinked()) {
+                existing.setGoogleSubject(subject);
+                User saved = users.save(existing);
+                recordAudit(saved, "GOOGLE_ACCOUNT_LINKED", saved,
+                        "Linked Google identity to existing " + saved.getRole().name() + " account " + saved.getEmail());
+                return new GoogleOidcUserPrincipal(saved, oidcUser);
+            }
+            recordAudit(existing, "GOOGLE_LOGIN_SUCCESS", existing, "Signed in with Google");
+            return new GoogleOidcUserPrincipal(existing, oidcUser);
         }
 
         // 3. Brand-new verified Google user -> create strictly as Role.USER

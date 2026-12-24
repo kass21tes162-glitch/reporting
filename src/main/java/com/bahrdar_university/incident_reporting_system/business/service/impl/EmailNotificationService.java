@@ -143,16 +143,14 @@ public class EmailNotificationService implements IEmailNotificationService {
     }
 
     private static HttpSender defaultHttpSender() {
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+        HttpClient client = HttpClientSupport.newHttpClient(Duration.ofSeconds(10));
         return (uri, headers, body) -> {
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                     .timeout(Duration.ofSeconds(15))
                     .POST(HttpRequest.BodyPublishers.ofString(body));
             headers.forEach(builder::header);
-            HttpResponse<String> resp = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> resp = HttpClientSupport.sendWithConnectRetry(
+                    client, builder.build(), HttpResponse.BodyHandlers.ofString());
             return new HttpResult(resp.statusCode(), resp.body());
         };
     }
@@ -182,14 +180,22 @@ public class EmailNotificationService implements IEmailNotificationService {
     @Override
     @Async
     public void sendIncidentAlert(String toEmail, String recipientName, String reference, String message) {
+        sendIncidentAlertSync(toEmail, recipientName, reference, message);
+    }
+
+    @Override
+    public EmailDeliveryResult sendIncidentAlertSync(String toEmail, String recipientName,
+                                                     String reference, String message) {
         if (toEmail == null || toEmail.isBlank()) {
-            return;
+            return new EmailDeliveryResult(false, "SKIPPED", provider, toEmail, "Recipient email is empty.");
         }
+        String normalizedEmail = toEmail.trim();
         if (!isConfigured()) {
             log.debug("Email alert skipped for {} ({}): mail provider '{}' is disabled or unconfigured.",
-                    toEmail, reference, provider);
-            record("EMAIL", toEmail, recipientName, reference, "SKIPPED", "Mail disabled or unconfigured");
-            return;
+                    normalizedEmail, reference, provider);
+            record("EMAIL", normalizedEmail, recipientName, reference, "SKIPPED", "Mail disabled or unconfigured");
+            return new EmailDeliveryResult(false, "SKIPPED", provider, normalizedEmail,
+                    "Mail provider '" + provider + "' is disabled or missing configuration.");
         }
         boolean urgent = message != null && message.contains("[URGENT]");
         String refLabel = reference != null && !reference.isBlank() ? reference : "Campus Incident";
@@ -198,12 +204,20 @@ public class EmailNotificationService implements IEmailNotificationService {
         String body = greeting + "\n\n" + message
                 + "\n\n--\nBahir Dar Institute of Technology (BiT) · Campus Safety & Incident Reporting System";
         try {
-            deliver(toEmail, recipientName, subject, body);
-            log.info("Sent email notification ({}) to {} for {}", provider, toEmail, refLabel);
-            record("EMAIL", toEmail, recipientName, reference, "SENT", message);
+            deliver(normalizedEmail, recipientName, subject, body);
+            boolean actuallySent = !"log".equals(provider);
+            String status = actuallySent ? "SENT" : "LOGGED";
+            String detail = actuallySent ? message : "Logged locally (provider=log, no external email sent)";
+            log.info("Processed email notification ({}, status={}) to {} for {}",
+                    provider, status, normalizedEmail, refLabel);
+            record("EMAIL", normalizedEmail, recipientName, reference, status, detail);
+            return new EmailDeliveryResult(actuallySent, status, provider, normalizedEmail,
+                    actuallySent ? "Delivered via " + provider : detail);
         } catch (Exception ex) {
-            log.warn("Could not send email notification to {}: {}", toEmail, ex.getMessage());
-            record("EMAIL", toEmail, recipientName, reference, "FAILED", ex.getMessage());
+            String safeErr = sanitizeError(ex.getMessage(), ex.getClass().getSimpleName());
+            log.warn("Could not send email notification to {}: {}", normalizedEmail, safeErr);
+            record("EMAIL", normalizedEmail, recipientName, reference, "FAILED", safeErr);
+            return new EmailDeliveryResult(false, "FAILED", provider, normalizedEmail, safeErr);
         }
     }
 
@@ -351,6 +365,19 @@ public class EmailNotificationService implements IEmailNotificationService {
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
             throw new IllegalStateException("Email webhook HTTP " + res.statusCode() + ": " + res.body());
         }
+        String respBody = res.body() == null ? "" : res.body().trim();
+        if (respBody.startsWith("<")) {
+            throw new IllegalStateException("Email webhook returned HTML instead of JSON (check Apps Script deployment/access).");
+        }
+        if (respBody.startsWith("{")) {
+            var json = objectMapper.readTree(respBody);
+            if (json.has("ok") && !json.get("ok").asBoolean(true)) {
+                throw new IllegalStateException("Email webhook error: " + json.path("error").asText(respBody));
+            }
+            if (json.hasNonNull("error") && !json.get("error").asText("").isBlank()) {
+                throw new IllegalStateException("Email webhook error: " + json.get("error").asText());
+            }
+        }
     }
 
     private String buildResetLink(String toEmail, String resetCode) {
@@ -378,6 +405,14 @@ public class EmailNotificationService implements IEmailNotificationService {
             return mailUsername.trim();
         }
         return "no-reply@bit.bdu.edu.et";
+    }
+
+    private String sanitizeError(String msg, String fallback) {
+        String text = (msg == null || msg.isBlank()) ? fallback : msg;
+        if (!apiKey.isBlank()) {
+            text = text.replace(apiKey, "[REDACTED]");
+        }
+        return text;
     }
 
     private void record(String channel, String recipient, String recipientName,

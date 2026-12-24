@@ -142,23 +142,16 @@ POST /api/incidents/anonymous
 
 ## 9. Google OAuth2 ደህንነት — `GoogleOAuth2UserService.java`
 
-Google ሒሳብ ሲጠቀሙ አምስት ቁልፍ ሕጎች አሉ።
+Google ሒሳብ ሲጠቀሙ አራት ቁልፍ ሕጎች አሉ።
 
 | ሕግ | ምክንያት |
 |---|---|
-| **Email ብቻ ሲስቱ አካውንት አያያይዝም** | Email hijacking attack ይከላከላል |
-| **Google `sub` (subject) ብቻ ያረጋግጣል** | Stable፣ immutable identifier ስለሆነ |
-| **OFFICER / ADMIN ሒሳቦች አይያያዙም** | Staff ሒሳቦች ፓስወርድ ያስፈልጋቸዋል |
+| **የተረጋገጠ Google Email ብቻ ይቀበላል** | Unverified email attack ይከላከላል |
+| **የቆዩ ሒሳቦች በትክክለኛ ኢሜይል ይገናኛሉ (`sub` ይቀመጣል)** | `USER`፣ `OFFICER` እና `ADMIN` ያለ duplicate አካውንት እና ሚናቸው ሳይቀየር እንዲገቡ ያስችላል |
+| **ሌላ Google `sub` ያለው አካውንት ይከለከላል** | Account hijacking (`google_account_conflict`) ይከላከላል |
 | **አዲስ Google ሒሳቦች ሁልጊዜ `USER` ሆነው ይፈጠራሉ** | Privilege escalation ይከለክላል |
-| **Email ያልተረጋገጠ Google ሒሳብ ይከለከላሉ** | Unverified email attack ይከለክላሉ |
 
-**አካውንት linking ሒደት:**
-```
-1. Google ሒሳብ ሲሞክሩ email ያለ LOCAL ሒሳብ ቢኖር
-2. ሲስተሙ "Pending Link" session ውስጥ ያስቀምጣል (5 ደቂቃ ብቻ)
-3. ተጠቃሚ ፓስወርዱን ሲጠቀም ownership ያረጋግጣሉ
-4. ሲስተሙ Google sub-ን ወደ ሒሳቡ ያያይዛል
-```
+የታገዱ / `INACTIVE` ሒሳቦች በGoogle መግቢያም ቢሆን ሁልጊዜ ይከለከላሉ (`account_inactive`)። ቀደም ብሎ የነበረው የኢሜይል/ፓስወርድ መግቢያም እንዳለ ይሠራል።
 
 ---
 

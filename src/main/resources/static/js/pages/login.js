@@ -20,7 +20,6 @@ const GOOGLE_ERRORS = {
   unverified_email: 'Your Google email address must be verified before you can sign in.',
   missing_email: 'Google did not provide an email address for this account.',
   missing_subject: 'Could not verify your Google account identity. Please try again.',
-  staff_link_not_allowed: 'Existing staff accounts cannot be linked automatically with Google. Please sign in with your password.',
   google_account_conflict: 'This account is already linked to a different Google account.',
   access_denied: 'Google Sign-In was canceled.',
   oauth2_failed: 'Google Sign-In could not be completed. Please try again.'

@@ -16,6 +16,9 @@ import com.bahrdar_university.incident_reporting_system.business.repository.User
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IEmailNotificationService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.INotificationService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.ISmsNotificationService;
+import com.bahrdar_university.incident_reporting_system.business.service.interfaces.ISystemSettingsService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -34,20 +37,33 @@ import java.util.UUID;
 @Service
 public class NotificationService implements INotificationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
     private final NotificationRepository notifications;
     private final UserRepository users;
     private final IEmailNotificationService emailService;
     private final ISmsNotificationService smsService;
     private final ResponderShiftRepository shifts;
+    private final ISystemSettingsService systemSettings;
     private final List<String> fallbackSmsRecipients;
 
     public NotificationService(NotificationRepository notifications, UserRepository users) {
-        this(notifications, users, null, null, null, "");
+        this(notifications, users, null, null, null, null, "");
     }
 
     public NotificationService(NotificationRepository notifications, UserRepository users,
                                IEmailNotificationService emailService) {
-        this(notifications, users, emailService, null, null, "");
+        this(notifications, users, emailService, null, null, null, "");
+    }
+
+    public NotificationService(
+            NotificationRepository notifications,
+            UserRepository users,
+            IEmailNotificationService emailService,
+            ISmsNotificationService smsService,
+            ResponderShiftRepository shifts,
+            String alertRecipients) {
+        this(notifications, users, emailService, smsService, shifts, null, alertRecipients);
     }
 
     @Autowired
@@ -57,23 +73,34 @@ public class NotificationService implements INotificationService {
             @Autowired(required = false) IEmailNotificationService emailService,
             @Autowired(required = false) ISmsNotificationService smsService,
             @Autowired(required = false) ResponderShiftRepository shifts,
+            @Autowired(required = false) ISystemSettingsService systemSettings,
             @Value("${ucsirs.sms.alert-recipients:}") String alertRecipients) {
         this.notifications = notifications;
         this.users = users;
         this.emailService = emailService;
         this.smsService = smsService;
         this.shifts = shifts;
+        this.systemSettings = systemSettings;
         this.fallbackSmsRecipients = parseRecipients(alertRecipients);
     }
 
     /** Creates an in-app notification inside the caller's transaction and dispatches optional email after commit. */
     @Override
     public void notifyUser(User user, Incident incident, String message) {
+        notifyUserInternal(user, incident, message, isAutoEmailEnabled());
+    }
+
+    private void notifyUserInternal(User user, Incident incident, String message, boolean emailEnabled) {
         if (user == null) {
             return;
         }
         String text = truncate(message, 500);
         notifications.save(new Notification(user, incident, text));
+        if (!emailEnabled) {
+            log.info("Automatic email alert skipped for {} ({}) because Automatic Email Notifications is disabled.",
+                    user.getEmail(), incident != null ? incident.getReference() : "SYSTEM");
+            return;
+        }
         String emailBody = buildEmailBody(incident, message);
         dispatchAfterCommit(() -> {
             if (emailService != null) {
@@ -86,12 +113,28 @@ public class NotificationService implements INotificationService {
         });
     }
 
+    /** Creates an in-app notification inside the caller's transaction without dispatching email or SMS. */
+    @Override
+    public void saveInAppOnly(User user, Incident incident, String message) {
+        if (user == null || message == null || message.isBlank()) {
+            return;
+        }
+        String text = truncate(message, 500);
+        notifications.save(new Notification(user, incident, text));
+    }
+
+    /** Formats an email body with incident metadata (shared by non-SLA and SLA alert dispatchers). */
+    public static String formatIncidentEmailBody(Incident incident, String message) {
+        return buildEmailBody(incident, message);
+    }
+
     /** Notifies every active administrator except the person who caused the event. */
     @Override
     public void notifyAdmins(Incident incident, Long excludeUserId, String message) {
+        boolean emailEnabled = isAutoEmailEnabled();
         for (User admin : users.findByRoleAndAccountStatus(Role.ADMIN, AccountStatus.ACTIVE)) {
             if (!admin.getId().equals(excludeUserId)) {
-                notifyUser(admin, incident, message);
+                notifyUserInternal(admin, incident, message, emailEnabled);
             }
         }
     }
@@ -105,6 +148,26 @@ public class NotificationService implements INotificationService {
     public void notifyUrgentIncidentSms(Incident incident, Long excludeUserId, boolean includeReporter, String smsMessage) {
         if (smsService == null || incident == null || smsMessage == null || smsMessage.isBlank()) {
             return;
+        }
+        if (!isAutoSmsEnabled()) {
+            log.info("Automatic SMS alert skipped for {} because Automatic SMS Notifications is disabled.",
+                    incident.getReference());
+            return;
+        }
+        Map<String, String> targets = resolveUrgentSmsTargets(incident, excludeUserId, includeReporter);
+        if (targets.isEmpty()) {
+            return;
+        }
+
+        String ref = incident.getReference();
+        dispatchAfterCommit(() -> targets.forEach((phone, name) ->
+                smsService.sendUrgentIncidentSms(phone, name, ref, smsMessage)));
+    }
+
+    @Override
+    public Map<String, String> resolveUrgentSmsTargets(Incident incident, Long excludeUserId, boolean includeReporter) {
+        if (incident == null) {
+            return Map.of();
         }
         Map<String, String> targets = new LinkedHashMap<>();
 
@@ -127,14 +190,7 @@ public class NotificationService implements INotificationService {
         for (String fallbackPhone : fallbackSmsRecipients) {
             addPhoneTarget(targets, fallbackPhone, "Campus Emergency Desk");
         }
-
-        if (targets.isEmpty()) {
-            return;
-        }
-
-        String ref = incident.getReference();
-        dispatchAfterCommit(() -> targets.forEach((phone, name) ->
-                smsService.sendUrgentIncidentSms(phone, name, ref, smsMessage)));
+        return targets;
     }
 
     @Override
@@ -143,10 +199,23 @@ public class NotificationService implements INotificationService {
                 || smsMessage == null || smsMessage.isBlank()) {
             return;
         }
+        if (!isAutoSmsEnabled()) {
+            log.info("Automatic user SMS skipped for {} ({}) because Automatic SMS Notifications is disabled.",
+                    user.getPhone(), incident != null ? incident.getReference() : "SYSTEM");
+            return;
+        }
         String phone = user.getPhone().trim();
         String name = user.getFullName();
         String ref = incident != null ? incident.getReference() : null;
         dispatchAfterCommit(() -> smsService.sendUrgentIncidentSms(phone, name, ref, smsMessage));
+    }
+
+    private boolean isAutoSmsEnabled() {
+        return systemSettings == null || systemSettings.isSlaSmsEnabled();
+    }
+
+    private boolean isAutoEmailEnabled() {
+        return systemSettings == null || systemSettings.isSlaEmailEnabled();
     }
 
     private void dispatchAfterCommit(Runnable action) {

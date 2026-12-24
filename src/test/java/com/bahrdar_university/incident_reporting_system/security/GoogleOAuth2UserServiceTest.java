@@ -155,44 +155,75 @@ class GoogleOAuth2UserServiceTest {
     }
 
     @Test
-    void existingLocalUserWithSameEmailRequiresPasswordOwnershipVerification() {
+    void existingLocalUserWithVerifiedGoogleEmailLinksAndPreservesRoleAndPassword() {
         User localUser = existingUser(12L, "abebe@gmail.com", Role.USER, AccountStatus.ACTIVE, "bcryptHash", null);
         when(users.findByGoogleSubject("sub-new-google")).thenReturn(Optional.empty());
         when(users.findByEmailIgnoreCase("abebe@gmail.com")).thenReturn(Optional.of(localUser));
+        when(users.save(localUser)).thenReturn(localUser);
 
-        assertThatThrownBy(() -> service.processOidcUser(
-                oidcUser("sub-new-google", "abebe@gmail.com", true, "Abebe")))
-                .isInstanceOf(GoogleOAuth2UserService.PendingGoogleLinkException.class)
-                .satisfies(ex -> {
-                    var pending = ((GoogleOAuth2UserService.PendingGoogleLinkException) ex).getPendingLink();
-                    assertThat(pending.subject()).isEqualTo("sub-new-google");
-                    assertThat(pending.email()).isEqualTo("abebe@gmail.com");
-                });
+        OidcUser result = service.processOidcUser(
+                oidcUser("sub-new-google", "Abebe@Gmail.com", true, "Abebe"));
 
-        verify(users, never()).save(any());
+        assertThat(result).isInstanceOf(GoogleOidcUserPrincipal.class);
+        UserPrincipal principal = (UserPrincipal) result;
+        assertThat(principal.getId()).isEqualTo(12L);
+        assertThat(principal.getRole()).isEqualTo(Role.USER);
+        assertThat(principal.getAuthorities()).extracting("authority").containsExactly("ROLE_USER");
+        assertThat(localUser.getGoogleSubject()).isEqualTo("sub-new-google");
+        assertThat(localUser.getPasswordHash()).isEqualTo("bcryptHash");
+        assertThat(localUser.getRole()).isEqualTo(Role.USER);
+        verify(users).save(localUser);
+        verify(auditLog).record(eq(localUser), eq("GOOGLE_ACCOUNT_LINKED"), eq("USER"), any(), any());
     }
 
     @Test
-    void existingOfficerAndAdminAreNeverAutoLinkedByEmail() {
-        User officer = existingUser(2L, "officer@bdu.edu.et", Role.OFFICER, AccountStatus.ACTIVE, "bcryptHash", null);
+    void existingOfficerAndAdminWithVerifiedGoogleEmailLinkAndPreserveRoles() {
+        User officer = existingUser(2L, "officer@bdu.edu.et", Role.OFFICER, AccountStatus.ACTIVE, "bcryptOfficer", null);
         when(users.findByGoogleSubject("sub-officer")).thenReturn(Optional.empty());
         when(users.findByEmailIgnoreCase("officer@bdu.edu.et")).thenReturn(Optional.of(officer));
+        when(users.save(officer)).thenReturn(officer);
 
-        assertThatThrownBy(() -> service.processOidcUser(
-                oidcUser("sub-officer", "officer@bdu.edu.et", true, "Officer")))
-                .isInstanceOf(OAuth2AuthenticationException.class)
-                .satisfies(ex -> assertThat(((OAuth2AuthenticationException) ex).getError().getErrorCode())
-                        .isEqualTo("staff_link_not_allowed"));
+        OidcUser officerResult = service.processOidcUser(
+                oidcUser("sub-officer", "officer@bdu.edu.et", true, "Officer"));
+        assertThat(officerResult).isInstanceOf(GoogleOidcUserPrincipal.class);
+        assertThat(((UserPrincipal) officerResult).getId()).isEqualTo(2L);
+        assertThat(((UserPrincipal) officerResult).getRole()).isEqualTo(Role.OFFICER);
+        assertThat(officerResult.getAuthorities()).extracting("authority").containsExactly("ROLE_OFFICER");
+        assertThat(officer.getGoogleSubject()).isEqualTo("sub-officer");
+        assertThat(officer.getPasswordHash()).isEqualTo("bcryptOfficer");
+        assertThat(officer.getRole()).isEqualTo(Role.OFFICER);
+        verify(users).save(officer);
+        verify(auditLog).record(eq(officer), eq("GOOGLE_ACCOUNT_LINKED"), eq("USER"), any(), any());
 
-        User admin = existingUser(1L, "admin@bdu.edu.et", Role.ADMIN, AccountStatus.ACTIVE, "bcryptHash", null);
+        User admin = existingUser(1L, "admin@bdu.edu.et", Role.ADMIN, AccountStatus.ACTIVE, "bcryptAdmin", null);
         when(users.findByGoogleSubject("sub-admin")).thenReturn(Optional.empty());
         when(users.findByEmailIgnoreCase("admin@bdu.edu.et")).thenReturn(Optional.of(admin));
+        when(users.save(admin)).thenReturn(admin);
+
+        OidcUser adminResult = service.processOidcUser(
+                oidcUser("sub-admin", "ADMIN@bdu.edu.et", true, "Admin"));
+        assertThat(adminResult).isInstanceOf(GoogleOidcUserPrincipal.class);
+        assertThat(((UserPrincipal) adminResult).getId()).isEqualTo(1L);
+        assertThat(((UserPrincipal) adminResult).getRole()).isEqualTo(Role.ADMIN);
+        assertThat(adminResult.getAuthorities()).extracting("authority").containsExactly("ROLE_ADMIN");
+        assertThat(admin.getGoogleSubject()).isEqualTo("sub-admin");
+        assertThat(admin.getPasswordHash()).isEqualTo("bcryptAdmin");
+        assertThat(admin.getRole()).isEqualTo(Role.ADMIN);
+        verify(users).save(admin);
+        verify(auditLog).record(eq(admin), eq("GOOGLE_ACCOUNT_LINKED"), eq("USER"), any(), any());
+    }
+
+    @Test
+    void rejectsInactiveExistingAccountMatchedByEmail() {
+        User inactiveAdmin = existingUser(3L, "disabled.admin@bdu.edu.et", Role.ADMIN, AccountStatus.INACTIVE, "hash", null);
+        when(users.findByGoogleSubject("sub-disabled")).thenReturn(Optional.empty());
+        when(users.findByEmailIgnoreCase("disabled.admin@bdu.edu.et")).thenReturn(Optional.of(inactiveAdmin));
 
         assertThatThrownBy(() -> service.processOidcUser(
-                oidcUser("sub-admin", "admin@bdu.edu.et", true, "Admin")))
+                oidcUser("sub-disabled", "disabled.admin@bdu.edu.et", true, "Disabled Admin")))
                 .isInstanceOf(OAuth2AuthenticationException.class)
                 .satisfies(ex -> assertThat(((OAuth2AuthenticationException) ex).getError().getErrorCode())
-                        .isEqualTo("staff_link_not_allowed"));
+                        .isEqualTo("account_inactive"));
 
         verify(users, never()).save(any());
     }

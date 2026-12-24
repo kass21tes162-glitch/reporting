@@ -1,9 +1,10 @@
 import { startPage } from '../page.js';
-import { get } from '../api.js';
+import { get, downloadFile } from '../api.js';
 import { icon } from '../icons.js';
-import { esc, STATUS, STATUS_COLORS, PRIORITY, PRIORITY_COLORS, skeletonCards, errorState, emptyState, incidentRows, applyWidths } from '../ui.js';
+import { esc, STATUS, STATUS_COLORS, PRIORITY, PRIORITY_COLORS, skeletonCards, errorState, emptyState, incidentRows, bindIncidentRowClicks, applyWidths, toast, setLoading } from '../ui.js';
 import { donut, barList, columns } from '../charts.js';
 import { DETAIL } from '../shell.js';
+import { mountSlaNotificationSettings } from '../sla-settings.js';
 
 startPage({ title: 'Admin Dashboard', roles: ['ADMIN'] }, async (user, root) => {
   root.innerHTML = `<div class="grid grid-4">${skeletonCards(4)}</div>`;
@@ -13,7 +14,10 @@ startPage({ title: 'Admin Dashboard', roles: ['ADMIN'] }, async (user, root) => 
       const t = d.totals;
       root.innerHTML = `
         <div class="page-head"><div><h1>Administration overview</h1><p>Live statistics from the incident database.</p></div>
-          <a class="btn btn-primary" href="/admin/incidents.html">${icon('list')}Manage incidents</a></div>
+          <div class="row wrap">
+            <button class="btn" type="button" id="dash-export-xlsx">${icon('download')}Export Excel (.xlsx)</button>
+            <a class="btn btn-primary" href="/admin/incidents.html">${icon('list')}Manage incidents</a>
+          </div></div>
         <div class="grid grid-4 stagger">
           ${stat('Total incidents', t.total, t.createdToday + ' reported today', 'folder', 'purple')}
           ${stat('Needs your action', t.awaitingAction, 'To review, or ready to close', 'clock', 'amber')}
@@ -28,6 +32,7 @@ startPage({ title: 'Admin Dashboard', roles: ['ADMIN'] }, async (user, root) => 
           <div class="card"><div class="card-head"><h2>By category</h2></div>
             ${Object.keys(d.byCategory).length ? barList(Object.entries(d.byCategory).map(([label, value]) => ({ label, value }))) : emptyState('No data', 'Categories appear once incidents exist.', 'chart')}</div>
         </div>
+        <div class="card mt-2" id="sla-notification-settings-card"></div>
         <div class="card mt-2"><div class="card-head"><h2>Latest reports</h2><a class="btn btn-sm" href="/admin/incidents.html">View all</a></div>
             ${d.recent.length ? `<div class="table-wrap"><table class="table-stack"><thead><tr><th>Reference</th><th>Category / location</th><th>Reporter</th><th>Officer</th><th>Priority</th><th>Status</th><th>Reported</th></tr></thead>
               <tbody>${incidentRows(d.recent, { detailBase: DETAIL.ADMIN, showReporter: true, showOfficer: true })}</tbody></table></div>`
@@ -40,6 +45,22 @@ startPage({ title: 'Admin Dashboard', roles: ['ADMIN'] }, async (user, root) => 
                 : emptyState('No officers', 'Create Security Officer accounts in User Management.', 'users', '<a class="btn btn-sm" href="/admin/users.html">Manage users</a>')}</div>
         </div>`;
       applyWidths(root);
+      bindIncidentRowClicks(root);
+      mountSlaNotificationSettings(root.querySelector('#sla-notification-settings-card'));
+      const exportXlsxBtn = root.querySelector('#dash-export-xlsx');
+      if (exportXlsxBtn) {
+        exportXlsxBtn.addEventListener('click', async () => {
+          setLoading(exportXlsxBtn, true, 'Exporting...');
+          try {
+            await downloadFile('/api/admin/export/excel', 'ucsirs-system-export-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+            toast('Complete system Excel workbook (.xlsx) downloaded.', 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            setLoading(exportXlsxBtn, false);
+          }
+        });
+      }
     } catch (e) {
       root.innerHTML = `<div class="card">${errorState(e.message)}</div>`;
       root.querySelector('#retry').addEventListener('click', load);

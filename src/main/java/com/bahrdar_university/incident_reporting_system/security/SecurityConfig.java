@@ -57,7 +57,6 @@ public class SecurityConfig {
             "unverified_email",
             "missing_email",
             "missing_subject",
-            "staff_link_not_allowed",
             "google_account_conflict",
             "access_denied"
     );

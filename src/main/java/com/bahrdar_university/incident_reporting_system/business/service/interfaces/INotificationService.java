@@ -6,14 +6,22 @@ import com.bahrdar_university.incident_reporting_system.business.dto.PageRespons
 import com.bahrdar_university.incident_reporting_system.business.entity.Incident;
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
 
+import java.util.Map;
 import java.util.UUID;
 
 public interface INotificationService {
     void notifyUser(User user, Incident incident, String message);
 
+    default void saveInAppOnly(User user, Incident incident, String message) {
+    }
+
     void notifyAdmins(Incident incident, Long excludeUserId, String message);
 
     default void notifyUrgentIncidentSms(Incident incident, Long excludeUserId, boolean includeReporter, String smsMessage) {
+    }
+
+    default Map<String, String> resolveUrgentSmsTargets(Incident incident, Long excludeUserId, boolean includeReporter) {
+        return Map.of();
     }
 
     default void notifyUserSms(User user, Incident incident, String smsMessage) {

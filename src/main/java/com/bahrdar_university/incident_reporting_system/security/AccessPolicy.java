@@ -46,7 +46,9 @@ public final class AccessPolicy {
     public static boolean canViewIncident(User viewer, Incident incident) {
         return switch (viewer.getRole()) {
             case ADMIN -> true;
-            case USER -> incident.getReporter().getId().equals(viewer.getId());
+            case USER -> !incident.isAnonymous()
+                    && incident.getReporter() != null
+                    && incident.getReporter().getId().equals(viewer.getId());
             case OFFICER -> isAssignedOfficer(viewer, incident);
         };
     }

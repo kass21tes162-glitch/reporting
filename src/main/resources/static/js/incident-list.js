@@ -1,6 +1,6 @@
 // Reusable searchable incident table (My Reports, Assigned Incidents, Incident Management).
-import { get, del, query, request } from './api.js';
-import { esc, STATUS, PRIORITY, debounce, skeletonRows, emptyState, errorState, incidentRows, renderPager, toast, confirmDialog } from './ui.js';
+import { get, del, query, downloadFile } from './api.js';
+import { esc, STATUS, PRIORITY, debounce, skeletonRows, emptyState, errorState, incidentRows, bindIncidentRowClicks, renderPager, toast, confirmDialog, setLoading } from './ui.js';
 import { DETAIL } from './shell.js';
 import { icon } from './icons.js';
 
@@ -37,7 +37,8 @@ export async function mountIncidentList({ user, root, fixedStatuses = null, empt
           <select id="f-sort" name="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="updated">Recently updated</option></select></div>
         ${admin ? `<label class="check"><input type="checkbox" name="unassigned" id="f-unassigned"> Unassigned only</label>` : ''}
         <div class="row wrap"><button class="btn" type="button" id="f-reset">Reset</button>
-          ${admin ? `<button class="btn btn-primary" type="button" id="f-export">${icon('download')}Export Excel (CSV)</button>
+          ${admin ? `<button class="btn btn-primary" type="button" id="f-export-xlsx">${icon('download')}Export Excel (.xlsx)</button>
+          <button class="btn" type="button" id="f-export">${icon('download')}Export CSV</button>
           <button class="btn btn-danger" type="button" id="f-del-exported">${icon('trash')}Delete exported</button>` : ''}</div>
       </form>
     </div>
@@ -69,6 +70,7 @@ export async function mountIncidentList({ user, root, fixedStatuses = null, empt
       area.innerHTML = `<div class="table-wrap"><table class="table-stack"><thead><tr>
           <th>Reference</th><th>Category / location</th>${staff ? '<th>Reporter</th>' : ''}${admin ? '<th>Officer</th>' : ''}${staff ? '<th>Priority</th>' : ''}<th>Status</th><th>Reported</th>${admin ? '<th class="right">Actions</th>' : ''}
         </tr></thead><tbody>${incidentRows(data.items, { detailBase: DETAIL[role], showReporter: staff, showOfficer: admin, showPriority: staff, showAdminActions: admin })}</tbody></table></div>`;
+      bindIncidentRowClicks(area);
       if (admin) {
         area.querySelectorAll('[data-del-inc]').forEach((b) => b.addEventListener('click', async () => {
           if (!(await confirmDialog({
@@ -97,22 +99,28 @@ export async function mountIncidentList({ user, root, fixedStatuses = null, empt
   form.querySelectorAll('select, input[type=date], input[type=checkbox]').forEach((el) => el.addEventListener('change', reload));
   root.querySelector('#f-reset').addEventListener('click', () => { form.reset(); reload(); });
 
+  const exportXlsxBtn = root.querySelector('#f-export-xlsx');
+  if (exportXlsxBtn) {
+    exportXlsxBtn.addEventListener('click', async () => {
+      setLoading(exportXlsxBtn, true, 'Exporting...');
+      try {
+        await downloadFile('/api/admin/export/excel' + query(params()), 'ucsirs-system-export-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+        toast('Filtered Excel workbook (.xlsx) downloaded.', 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      } finally {
+        setLoading(exportXlsxBtn, false);
+      }
+    });
+  }
+
   const exportBtn = root.querySelector('#f-export');
   if (exportBtn) {
     exportBtn.addEventListener('click', async () => {
       exportBtn.disabled = true;
       try {
-        const p = params();
-        const blob = await request('/api/admin/incidents/export' + query(p), { blob: true });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'ucsirs-incidents-' + new Date().toISOString().slice(0, 10) + '.csv';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        toast('Export downloaded. Exported incidents can now be deleted.', 'success');
+        await downloadFile('/api/admin/incidents/export' + query(params()), 'ucsirs-incidents-' + new Date().toISOString().slice(0, 10) + '.csv');
+        toast('CSV export downloaded. Exported incidents can now be deleted.', 'success');
         load();
       } catch (e) {
         toast(e.message, 'error');

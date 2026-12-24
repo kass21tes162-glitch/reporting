@@ -234,4 +234,18 @@ class UserServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("At least one active administrator is required.");
     }
+
+    @Test
+    void googleOnlyAccountCannotChangeLocalPassword() {
+        User googleUser = user(30L, Role.USER, AccountStatus.ACTIVE, 0L);
+        googleUser.setPasswordHash(null);
+        googleUser.setGoogleSubject("sub-30");
+        googleUser.setAuthProvider(User.AUTH_PROVIDER_GOOGLE);
+        when(users.findById(30L)).thenReturn(Optional.of(googleUser));
+
+        assertThatThrownBy(() -> service.changePassword(new UserPrincipal(googleUser),
+                new ChangePasswordRequest("OldPass1", "NewPass1", "NewPass1")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Google");
+    }
 }
